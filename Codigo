@@ -1,0 +1,2076 @@
+#include <iostream>
+#include <string>
+#include <vector>
+#include <iomanip>
+#include <cctype>
+using namespace std;
+
+// ============================================================
+// STRUCT PARA GUARDAR CADA MOVIMIENTO
+// ============================================================
+
+struct Movimiento {
+    string tipo;
+    double monto;
+    string estado; // APLICADA o RECHAZADA
+};
+
+// ============================================================
+// CLASES DE USUARIOS (HERENCIA)
+// ============================================================
+
+class Usuario {
+protected:
+    string usuario;
+    string clave;
+    string nombre;
+    bool activo;
+
+public:
+    Usuario(const string& u, const string& c, const string& n) {
+        usuario = u;
+        clave = c;
+        nombre = n;
+        activo = true;
+    }
+
+    ~Usuario() {}
+
+    string getUsuario() const { return usuario; }
+    string getNombre() const { return nombre; }
+    bool estaActivo() const { return activo; }
+
+    bool autenticar(const string& u, const string& c) const {
+        return usuario == u && clave == c;
+    }
+
+    void cambiarClave(const string& nuevaClave) {
+        if (!nuevaClave.empty()) {
+            clave = nuevaClave;
+        }
+    }
+
+    void desactivar() {
+        activo = false;
+    }
+};
+
+class Administrador : public Usuario {
+public:
+    Administrador(const string& u, const string& c, const string& n)
+        : Usuario(u, c, n) {}
+
+    ~Administrador() {}
+};
+
+class Trabajador : public Usuario {
+private:
+    string cargo;
+
+public:
+    Trabajador(const string& u, const string& c, const string& n, const string& car)
+        : Usuario(u, c, n) {
+        cargo = car;
+    }
+
+    ~Trabajador() {}
+
+    void imprimir() const {
+        cout << "[TRABAJADOR] Usuario: " << usuario
+             << " | Nombre: " << nombre
+             << " | Cargo: " << cargo;
+        if (activo) cout << " | Estado: ACTIVO\n";
+        else cout << " | Estado: INACTIVO\n";
+    }
+};
+
+class Cliente : public Usuario {
+private:
+    string documento;
+
+public:
+    Cliente(const string& u, const string& c, const string& n, const string& doc)
+        : Usuario(u, c, n) {
+        documento = doc;
+    }
+
+    ~Cliente() {}
+
+    void imprimir() const {
+        cout << "[CLIENTE] Usuario: " << usuario
+             << " | Nombre: " << nombre
+             << " | Documento: " << documento << "\n";
+    }
+};
+
+// ============================================================
+// CLASE TARJETA (COMPOSICION DENTRO DE CUENTA)
+// ============================================================
+
+class Tarjeta {
+private:
+    string numero;
+    bool activa;
+    double topeDiario;
+    double usadoHoy;
+
+public:
+    Tarjeta(const string& numeroCuenta) {
+        numero = "4532-" + numeroCuenta;
+        activa = true;
+        topeDiario = 1000000;
+        usadoHoy = 0;
+    }
+
+    ~Tarjeta() {}
+
+    string getNumero() const { return numero; }
+    bool estaActiva() const { return activa; }
+    double getTopeDiario() const { return topeDiario; }
+    double getUsadoHoy() const { return usadoHoy; }
+    double getDisponibleHoy() const { return topeDiario - usadoHoy; }
+
+    void bloquear() { activa = false; }
+    void desbloquear() { activa = true; }
+
+    bool puedeUsar(double monto) const {
+        if (!activa || monto <= 0) return false;
+        if (usadoHoy + monto > topeDiario) return false;
+        return true;
+    }
+
+    void registrarUso(double monto) {
+        usadoHoy += monto;
+    }
+
+    void imprimir() const {
+        cout << "Tarjeta: " << numero;
+        if (activa) cout << " | Estado: ACTIVA";
+        else cout << " | Estado: BLOQUEADA";
+        cout << " | Tope diario: $" << topeDiario
+             << " | Usado hoy: $" << usadoHoy
+             << " | Disponible hoy: $" << getDisponibleHoy() << "\n";
+    }
+};
+
+// ============================================================
+// CLASES DE CUENTAS: BASE + AHORROS + CORRIENTE + CREDITO
+// ============================================================
+
+class Cuenta {
+protected:
+    string numero;
+    string usuarioCliente;
+    double saldo;
+    bool bloqueada;
+    Tarjeta tarjeta;
+    vector<Movimiento> movimientos;
+
+public:
+    Cuenta(const string& num, const string& cliente, double saldoInicial)
+        : tarjeta(num) {
+        numero = num;
+        usuarioCliente = cliente;
+        if (saldoInicial < 0) saldo = 0;
+        else saldo = saldoInicial;
+        bloqueada = false;
+
+        if (saldo > 0) {
+            agregarMovimiento("Apertura", saldo, "APLICADA");
+        }
+    }
+
+    ~Cuenta() {}
+
+    string getNumero() const { return numero; }
+    string getUsuarioCliente() const { return usuarioCliente; }
+    double getSaldo() const { return saldo; }
+    bool estaBloqueada() const { return bloqueada; }
+    Tarjeta& getTarjeta() { return tarjeta; }
+
+    void bloquear() { bloqueada = true; }
+    void desbloquear() { bloqueada = false; }
+
+    void agregarMovimiento(const string& tipo, double monto, const string& estado) {
+        Movimiento movimiento;
+        movimiento.tipo = tipo;
+        movimiento.monto = monto;
+        movimiento.estado = estado;
+        movimientos.push_back(movimiento);
+    }
+
+    bool consignar(double monto) {
+        if (bloqueada) {
+            cout << "RECHAZADA: la cuenta esta bloqueada.\n";
+            return false;
+        }
+        if (monto <= 0) {
+            cout << "RECHAZADA: el monto debe ser mayor que 0.\n";
+            return false;
+        }
+        saldo += monto;
+        agregarMovimiento("Consignacion", monto, "APLICADA");
+        return true;
+    }
+
+    bool recibirTransferencia(double monto, const string& cuentaOrigen) {
+        if (bloqueada || monto <= 0) return false;
+        saldo += monto;
+        agregarMovimiento("Transferencia recibida de " + cuentaOrigen, monto, "APLICADA");
+        return true;
+    }
+
+    void verMovimientos() const {
+        cout << "\n=== HISTORIAL DE MOVIMIENTOS: " << numero << " ===\n";
+        if (movimientos.empty()) {
+            cout << "No hay movimientos registrados.\n";
+            return;
+        }
+        int totalMovimientos = movimientos.size();
+        for (int i = 0; i < totalMovimientos; i++) {
+            cout << (i + 1) << ". " << movimientos[i].tipo
+                 << " | $" << movimientos[i].monto
+                 << " | " << movimientos[i].estado << "\n";
+        }
+        cout << "------------------------------------------\n";
+        cout << "Total movimientos: " << totalMovimientos << "\n";
+        cout << "Saldo/Disponible actual: $" << saldo << "\n";
+    }
+};
+
+// AHORROS: genera interes y NO permite sobregiro
+class CuentaAhorros : public Cuenta {
+private:
+    double tasaInteres; // 0.02 = 2%
+
+public:
+    CuentaAhorros(const string& num, const string& cliente, double saldoInicial, double tasa)
+        : Cuenta(num, cliente, saldoInicial) {
+        if (tasa < 0) tasaInteres = 0;
+        else tasaInteres = tasa;
+    }
+
+    ~CuentaAhorros() {}
+
+    double getTasaInteres() const { return tasaInteres; }
+
+    bool retirar(double monto, const string& concepto) {
+        if (bloqueada) {
+            cout << "RECHAZADA: la cuenta esta bloqueada.\n";
+            return false;
+        }
+        if (monto <= 0) {
+            cout << "RECHAZADA: el monto debe ser mayor que 0.\n";
+            return false;
+        }
+        if (monto > saldo) {
+            agregarMovimiento(concepto, monto, "RECHAZADA");
+            cout << "RECHAZADA - SALDO INSUFICIENTE: intentaste usar $" << monto
+                 << " pero tu saldo en ahorros es $" << saldo << ".\n";
+            return false;
+        }
+        saldo -= monto;
+        agregarMovimiento(concepto, monto, "APLICADA");
+        return true;
+    }
+
+    bool comprarConTarjeta(double monto) {
+        if (bloqueada) {
+            cout << "RECHAZADA: la cuenta esta bloqueada.\n";
+            return false;
+        }
+        if (!tarjeta.estaActiva()) {
+            cout << "RECHAZADA: la tarjeta esta bloqueada.\n";
+            return false;
+        }
+        if (monto <= 0) {
+            cout << "RECHAZADA: el monto debe ser mayor que 0.\n";
+            return false;
+        }
+        if (!tarjeta.puedeUsar(monto)) {
+            agregarMovimiento("Compra Tarjeta", monto, "RECHAZADA");
+            cout << "RECHAZADA - TOPE DIARIO SUPERADO: tu tope restante hoy es $"
+                 << tarjeta.getDisponibleHoy() << ".\n";
+            return false;
+        }
+        if (monto > saldo) {
+            agregarMovimiento("Compra Tarjeta", monto, "RECHAZADA");
+            cout << "RECHAZADA - SALDO INSUFICIENTE: tu saldo en ahorros es $"
+                 << saldo << ".\n";
+            return false;
+        }
+        saldo -= monto;
+        tarjeta.registrarUso(monto);
+        agregarMovimiento("Compra Tarjeta", monto, "APLICADA");
+        return true;
+    }
+
+    double abonarInteres() {
+        if (bloqueada || saldo <= 0 || tasaInteres <= 0) return 0;
+        double interes = saldo * tasaInteres;
+        saldo += interes;
+        agregarMovimiento("Abono interes", interes, "APLICADA");
+        return interes;
+    }
+
+    void imprimir() const {
+        cout << "[AHORROS]   " << numero
+             << " | Saldo: $" << saldo
+             << " | Tasa: " << (tasaInteres * 100) << "%";
+        if (bloqueada) cout << " | BLOQUEADA\n";
+        else cout << " | ACTIVA\n";
+    }
+};
+
+// CORRIENTE: permite sobregiro hasta el cupo asignado
+class CuentaCorriente : public Cuenta {
+private:
+    double cupoSobregiro;
+
+public:
+    CuentaCorriente(const string& num, const string& cliente, double saldoInicial, double sobregiro)
+        : Cuenta(num, cliente, saldoInicial) {
+        if (sobregiro < 0) cupoSobregiro = 0;
+        else cupoSobregiro = sobregiro;
+    }
+
+    ~CuentaCorriente() {}
+
+    double getCupoSobregiro() const { return cupoSobregiro; }
+    double getDisponibleTotal() const { return saldo + cupoSobregiro; }
+    double getSobregiroUsado() const {
+        if (saldo < 0) return -saldo;
+        return 0;
+    }
+
+    bool retirar(double monto, const string& concepto) {
+        if (bloqueada) {
+            cout << "RECHAZADA: la cuenta esta bloqueada.\n";
+            return false;
+        }
+        if (monto <= 0) {
+            cout << "RECHAZADA: el monto debe ser mayor que 0.\n";
+            return false;
+        }
+        if (saldo - monto < -cupoSobregiro) {
+            agregarMovimiento(concepto, monto, "RECHAZADA");
+            cout << "RECHAZADA - SALDO INSUFICIENTE: intentaste usar $" << monto
+                 << " pero tu disponible total (saldo + sobregiro) es $" << getDisponibleTotal() << ".\n";
+            return false;
+        }
+        saldo -= monto;
+        agregarMovimiento(concepto, monto, "APLICADA");
+        return true;
+    }
+
+    bool comprarConTarjeta(double monto) {
+        if (bloqueada) {
+            cout << "RECHAZADA: la cuenta esta bloqueada.\n";
+            return false;
+        }
+        if (!tarjeta.estaActiva()) {
+            cout << "RECHAZADA: la tarjeta esta bloqueada.\n";
+            return false;
+        }
+        if (monto <= 0) {
+            cout << "RECHAZADA: el monto debe ser mayor que 0.\n";
+            return false;
+        }
+        if (!tarjeta.puedeUsar(monto)) {
+            agregarMovimiento("Compra Tarjeta", monto, "RECHAZADA");
+            cout << "RECHAZADA - TOPE DIARIO SUPERADO: tu tope restante hoy es $"
+                 << tarjeta.getDisponibleHoy() << ".\n";
+            return false;
+        }
+        if (saldo - monto < -cupoSobregiro) {
+            agregarMovimiento("Compra Tarjeta", monto, "RECHAZADA");
+            cout << "RECHAZADA - SALDO INSUFICIENTE: tu disponible total es $"
+                 << getDisponibleTotal() << ".\n";
+            return false;
+        }
+        saldo -= monto;
+        tarjeta.registrarUso(monto);
+        agregarMovimiento("Compra Tarjeta", monto, "APLICADA");
+        return true;
+    }
+
+    void imprimir() const {
+        cout << "[CORRIENTE] " << numero
+             << " | Saldo: $" << saldo
+             << " | Sobregiro: $" << cupoSobregiro
+             << " | Disponible: $" << getDisponibleTotal();
+        if (bloqueada) cout << " | BLOQUEADA\n";
+        else cout << " | ACTIVA\n";
+    }
+};
+
+// CREDITO: saldo es el cupo disponible, deuda = cupoTotal - saldo
+class CuentaCredito : public Cuenta {
+private:
+    double cupoTotal;
+    double tasaInteres; // 0.03 = 3%
+
+public:
+    CuentaCredito(const string& num, const string& cliente, double cupo, double tasa)
+        : Cuenta(num, cliente, cupo) {
+        if (cupo < 0) cupoTotal = 0;
+        else cupoTotal = cupo;
+
+        if (tasa < 0) tasaInteres = 0;
+        else tasaInteres = tasa;
+    }
+
+    ~CuentaCredito() {}
+
+    double getCupoTotal() const { return cupoTotal; }
+    double getDeuda() const { return cupoTotal - saldo; }
+    double getTasaInteres() const { return tasaInteres; }
+    double getInteresEstimado() const { return getDeuda() * tasaInteres; }
+
+    bool retirar(double monto, const string& concepto) {
+        if (bloqueada) {
+            cout << "RECHAZADA: la cuenta esta bloqueada.\n";
+            return false;
+        }
+        if (monto <= 0) {
+            cout << "RECHAZADA: el monto debe ser mayor que 0.\n";
+            return false;
+        }
+        if (monto > saldo) {
+            agregarMovimiento(concepto, monto, "RECHAZADA");
+            cout << "RECHAZADA - SALDO INSUFICIENTE: intentaste usar $" << monto
+                 << " pero tu cupo disponible en credito es $" << saldo << ".\n";
+            return false;
+        }
+        saldo -= monto;
+        agregarMovimiento(concepto, monto, "APLICADA");
+        return true;
+    }
+
+    bool comprarConTarjeta(double monto) {
+        if (bloqueada) {
+            cout << "RECHAZADA: la cuenta esta bloqueada.\n";
+            return false;
+        }
+        if (!tarjeta.estaActiva()) {
+            cout << "RECHAZADA: la tarjeta esta bloqueada.\n";
+            return false;
+        }
+        if (monto <= 0) {
+            cout << "RECHAZADA: el monto debe ser mayor que 0.\n";
+            return false;
+        }
+        if (!tarjeta.puedeUsar(monto)) {
+            agregarMovimiento("Compra Credito", monto, "RECHAZADA");
+            cout << "RECHAZADA - TOPE DIARIO SUPERADO: tu tope restante hoy es $"
+                 << tarjeta.getDisponibleHoy() << ".\n";
+            return false;
+        }
+        if (monto > saldo) {
+            agregarMovimiento("Compra Credito", monto, "RECHAZADA");
+            cout << "RECHAZADA - SALDO INSUFICIENTE: tu cupo disponible en credito es $"
+                 << saldo << ".\n";
+            return false;
+        }
+        saldo -= monto;
+        tarjeta.registrarUso(monto);
+        agregarMovimiento("Compra Credito", monto, "APLICADA");
+        return true;
+    }
+
+    // En credito, consignar sirve para abonar a la deuda
+    bool consignar(double monto) {
+        if (bloqueada) {
+            cout << "RECHAZADA: la cuenta esta bloqueada.\n";
+            return false;
+        }
+        if (monto <= 0) {
+            cout << "RECHAZADA: el monto debe ser mayor que 0.\n";
+            return false;
+        }
+        double deuda = getDeuda();
+        if (deuda <= 0) {
+            cout << "RECHAZADA: no tienes deuda pendiente en esta cuenta de credito.\n";
+            return false;
+        }
+        if (monto > deuda) {
+            cout << "RECHAZADA: no puedes abonar mas de lo que debes ($" << deuda << ").\n";
+            return false;
+        }
+        saldo += monto;
+        agregarMovimiento("Abono a deuda", monto, "APLICADA");
+        return true;
+    }
+
+    bool recibirTransferencia(double monto, const string& cuentaOrigen) {
+        if (bloqueada || monto <= 0 || monto > getDeuda()) return false;
+        saldo += monto;
+        agregarMovimiento("Abono por transferencia de " + cuentaOrigen, monto, "APLICADA");
+        return true;
+    }
+
+    void imprimir() const {
+        cout << "[CREDITO]   " << numero
+             << " | Cupo: $" << cupoTotal
+             << " | Disponible: $" << saldo
+             << " | Deuda: $" << getDeuda()
+             << " | Tasa: " << (tasaInteres * 100) << "%";
+        if (bloqueada) cout << " | BLOQUEADA\n";
+        else cout << " | ACTIVA\n";
+    }
+};
+
+// ============================================================
+// CLASE BANCO (DATOS INICIALES, MENUS Y COMPROBANTES)
+// ============================================================
+
+class Banco {
+private:
+    Administrador admin;
+    vector<Trabajador> trabajadores;
+    vector<Cliente> clientes;
+    vector<CuentaAhorros> ahorros;
+    vector<CuentaCorriente> corrientes;
+    vector<CuentaCredito> creditos;
+    int contadorCuentas;
+
+    // Pausa para que el usuario alcance a leer todo antes de volver al menu
+    void pausar() const {
+        cout << "\nPresione ENTER para continuar...";
+        string pausa;
+        getline(cin, pausa);
+    }
+
+    // Convierte un texto a mayusculas y quita espacios sobrantes
+    string normalizarCodigo(string texto) const {
+        string limpio = "";
+        int largo = texto.size();
+        for (int i = 0; i < largo; i++) {
+            if (texto[i] != ' ' && texto[i] != '\r' && texto[i] != '\t') {
+                limpio += toupper(static_cast<unsigned char>(texto[i]));
+            }
+        }
+        return limpio;
+    }
+
+    // Convierte un texto de solo digitos a entero (o -1 si no es numero)
+    int textoAEntero(const string& texto) const {
+        if (texto.empty()) return -1;
+        int numero = 0;
+        int largo = texto.size();
+        for (int i = 0; i < largo; i++) {
+            if (!isdigit(static_cast<unsigned char>(texto[i]))) return -1;
+            numero = numero * 10 + (texto[i] - '0');
+        }
+        return numero;
+    }
+
+    // Genera numeros cortos: AH-01, CC-02, CR-03, AH-04...
+    string generarNumero(const string& prefijo) {
+        string num = to_string(contadorCuentas);
+        if (contadorCuentas < 10) {
+            num = "0" + num;
+        }
+        contadorCuentas++;
+        return prefijo + num;
+    }
+
+    // Datos iniciales precargados
+    void cargarDatosIniciales() {
+        trabajadores.push_back(Trabajador("trab1", "1234", "Carlos Gomez", "Asesor"));
+
+        clientes.push_back(Cliente("ana", "1111", "Ana Perez", "1001"));
+        clientes.push_back(Cliente("luis", "2222", "Luis Diaz", "1002"));
+
+        ahorros.push_back(CuentaAhorros(generarNumero("AH-"), "ana", 500000, 0.02));        // AH-01
+        corrientes.push_back(CuentaCorriente(generarNumero("CC-"), "ana", 200000, 300000)); // CC-02
+        creditos.push_back(CuentaCredito(generarNumero("CR-"), "ana", 1500000, 0.03));      // CR-03
+        ahorros.push_back(CuentaAhorros(generarNumero("AH-"), "luis", 100000, 0.02));       // AH-04
+    }
+
+    // --- Busquedas ---
+
+    bool existeUsuario(const string& usuario) const {
+        if (admin.getUsuario() == usuario) return true;
+
+        int totalTrabajadores = trabajadores.size();
+        for (int i = 0; i < totalTrabajadores; i++) {
+            if (trabajadores[i].getUsuario() == usuario) return true;
+        }
+
+        int totalClientes = clientes.size();
+        for (int i = 0; i < totalClientes; i++) {
+            if (clientes[i].getUsuario() == usuario) return true;
+        }
+        return false;
+    }
+
+    int buscarTrabajador(const string& usuario) const {
+        int totalTrabajadores = trabajadores.size();
+        for (int i = 0; i < totalTrabajadores; i++) {
+            if (trabajadores[i].getUsuario() == usuario) return i;
+        }
+        return -1;
+    }
+
+    int buscarCliente(const string& usuario) const {
+        int totalClientes = clientes.size();
+        for (int i = 0; i < totalClientes; i++) {
+            if (clientes[i].getUsuario() == usuario) return i;
+        }
+        return -1;
+    }
+
+    int buscarAhorros(const string& numeroCuenta) const {
+        int totalAhorros = ahorros.size();
+        for (int i = 0; i < totalAhorros; i++) {
+            if (ahorros[i].getNumero() == numeroCuenta) return i;
+        }
+        return -1;
+    }
+
+    int buscarCorriente(const string& numeroCuenta) const {
+        int totalCorrientes = corrientes.size();
+        for (int i = 0; i < totalCorrientes; i++) {
+            if (corrientes[i].getNumero() == numeroCuenta) return i;
+        }
+        return -1;
+    }
+
+    int buscarCredito(const string& numeroCuenta) const {
+        int totalCreditos = creditos.size();
+        for (int i = 0; i < totalCreditos; i++) {
+            if (creditos[i].getNumero() == numeroCuenta) return i;
+        }
+        return -1;
+    }
+
+    void mostrarCuentasDeCliente(const string& usuarioCliente) const {
+        int contador = 0;
+
+        int totalAhorros = ahorros.size();
+        for (int i = 0; i < totalAhorros; i++) {
+            if (ahorros[i].getUsuarioCliente() == usuarioCliente) {
+                contador++;
+                cout << contador << ". ";
+                ahorros[i].imprimir();
+            }
+        }
+
+        int totalCorrientes = corrientes.size();
+        for (int i = 0; i < totalCorrientes; i++) {
+            if (corrientes[i].getUsuarioCliente() == usuarioCliente) {
+                contador++;
+                cout << contador << ". ";
+                corrientes[i].imprimir();
+            }
+        }
+
+        int totalCreditos = creditos.size();
+        for (int i = 0; i < totalCreditos; i++) {
+            if (creditos[i].getUsuarioCliente() == usuarioCliente) {
+                contador++;
+                cout << contador << ". ";
+                creditos[i].imprimir();
+            }
+        }
+
+        if (contador == 0) {
+            cout << "No tiene cuentas registradas.\n";
+        }
+    }
+
+    // Permite elegir una cuenta del cliente escribiendo el numero (1, 2, 3) o el codigo (AH-01)
+    bool elegirCuentaCliente(const string& usuarioCliente, int& posicionAhorro, int& posicionCorriente, int& posicionCredito, string& codigoElegido) const {
+        posicionAhorro = -1;
+        posicionCorriente = -1;
+        posicionCredito = -1;
+        codigoElegido = "";
+
+        vector<int> listaTipos;      // 1 = Ahorros, 2 = Corriente, 3 = Credito
+        vector<int> listaPosiciones;
+
+        int totalAhorros = ahorros.size();
+        for (int i = 0; i < totalAhorros; i++) {
+            if (ahorros[i].getUsuarioCliente() == usuarioCliente) {
+                listaTipos.push_back(1);
+                listaPosiciones.push_back(i);
+            }
+        }
+
+        int totalCorrientes = corrientes.size();
+        for (int i = 0; i < totalCorrientes; i++) {
+            if (corrientes[i].getUsuarioCliente() == usuarioCliente) {
+                listaTipos.push_back(2);
+                listaPosiciones.push_back(i);
+            }
+        }
+
+        int totalCreditos = creditos.size();
+        for (int i = 0; i < totalCreditos; i++) {
+            if (creditos[i].getUsuarioCliente() == usuarioCliente) {
+                listaTipos.push_back(3);
+                listaPosiciones.push_back(i);
+            }
+        }
+
+        int total = listaTipos.size();
+        if (total == 0) {
+            cout << "No tienes cuentas registradas.\n";
+            return false;
+        }
+
+        cout << "\nTus cuentas:\n";
+        for (int i = 0; i < total; i++) {
+            cout << (i + 1) << ". ";
+            if (listaTipos[i] == 1) ahorros[listaPosiciones[i]].imprimir();
+            else if (listaTipos[i] == 2) corrientes[listaPosiciones[i]].imprimir();
+            else creditos[listaPosiciones[i]].imprimir();
+        }
+
+        cout << "\nEscriba el numero (1-" << total << ") o el codigo de la cuenta (ej. AH-01): ";
+        string entrada;
+        getline(cin, entrada);
+        string entradaLimpia = normalizarCodigo(entrada);
+
+        int opcionLista = textoAEntero(entradaLimpia);
+        if (opcionLista >= 1 && opcionLista <= total) {
+            int idx = opcionLista - 1;
+            if (listaTipos[idx] == 1) {
+                posicionAhorro = listaPosiciones[idx];
+                codigoElegido = ahorros[posicionAhorro].getNumero();
+            } else if (listaTipos[idx] == 2) {
+                posicionCorriente = listaPosiciones[idx];
+                codigoElegido = corrientes[posicionCorriente].getNumero();
+            } else {
+                posicionCredito = listaPosiciones[idx];
+                codigoElegido = creditos[posicionCredito].getNumero();
+            }
+            return true;
+        }
+
+        int posA = buscarAhorros(entradaLimpia);
+        if (posA != -1 && ahorros[posA].getUsuarioCliente() == usuarioCliente) {
+            posicionAhorro = posA;
+            codigoElegido = ahorros[posA].getNumero();
+            return true;
+        }
+
+        int posC = buscarCorriente(entradaLimpia);
+        if (posC != -1 && corrientes[posC].getUsuarioCliente() == usuarioCliente) {
+            posicionCorriente = posC;
+            codigoElegido = corrientes[posC].getNumero();
+            return true;
+        }
+
+        int posCr = buscarCredito(entradaLimpia);
+        if (posCr != -1 && creditos[posCr].getUsuarioCliente() == usuarioCliente) {
+            posicionCredito = posCr;
+            codigoElegido = creditos[posCr].getNumero();
+            return true;
+        }
+
+        cout << "Error: cuenta no encontrada o no te pertenece.\n";
+        return false;
+    }
+
+    // --- MENU ADMINISTRADOR ---
+
+    void crearTrabajador() {
+        string usuario, clave, nombre, cargo;
+        cout << "\n=== CREAR TRABAJADOR ===\n";
+        cout << "Usuario (sin espacios): ";
+        cin >> usuario;
+        cin.ignore(10000, '\n');
+
+        if (existeUsuario(usuario)) {
+            cout << "Error: ese usuario ya existe.\n";
+            pausar();
+            return;
+        }
+
+        cout << "Clave (sin espacios): ";
+        cin >> clave;
+        cin.ignore(10000, '\n');
+
+        cout << "Nombre completo: ";
+        getline(cin, nombre);
+        cout << "Cargo: ";
+        getline(cin, cargo);
+
+        trabajadores.push_back(Trabajador(usuario, clave, nombre, cargo));
+
+        cout << "\n[EXITO] Trabajador creado correctamente:\n";
+        trabajadores.back().imprimir();
+        cout << "Total trabajadores registrados: " << trabajadores.size() << "\n";
+        pausar();
+    }
+
+    void listarTrabajadores() const {
+        cout << "\n=== LISTA DE TRABAJADORES ===\n";
+        if (trabajadores.empty()) {
+            cout << "No hay trabajadores registrados.\n";
+            return;
+        }
+        int totalTrabajadores = trabajadores.size();
+        for (int i = 0; i < totalTrabajadores; i++) {
+            cout << (i + 1) << ". ";
+            trabajadores[i].imprimir();
+        }
+        cout << "Total trabajadores: " << totalTrabajadores << "\n";
+    }
+
+    void desactivarTrabajador() {
+        listarTrabajadores();
+        if (trabajadores.empty()) {
+            pausar();
+            return;
+        }
+
+        cout << "\nEscriba el numero (1-" << trabajadores.size() << ") o el usuario del trabajador a desactivar: ";
+        string entrada;
+        getline(cin, entrada);
+
+        int posicionTrabajador = -1;
+        int numeroLista = textoAEntero(normalizarCodigo(entrada));
+        int totalTrabajadores = trabajadores.size();
+
+        if (numeroLista >= 1 && numeroLista <= totalTrabajadores) {
+            posicionTrabajador = numeroLista - 1;
+        } else {
+            posicionTrabajador = buscarTrabajador(entrada);
+        }
+
+        if (posicionTrabajador == -1) {
+            cout << "Error: trabajador no encontrado.\n";
+            pausar();
+            return;
+        }
+
+        if (!trabajadores[posicionTrabajador].estaActivo()) {
+            cout << "Aviso: ese trabajador ya estaba INACTIVO.\n";
+        } else {
+            trabajadores[posicionTrabajador].desactivar();
+            cout << "\n[EXITO] Trabajador desactivado correctamente.\n";
+        }
+
+        cout << "Estado actual:\n";
+        trabajadores[posicionTrabajador].imprimir();
+        cout << "\nLista actualizada:";
+        listarTrabajadores();
+        pausar();
+    }
+
+    void menuAdmin() {
+        int opcion = -1;
+        while (opcion != 0) {
+            cout << "\n====================================\n";
+            cout << "       MENU ADMINISTRADOR\n";
+            cout << "====================================\n";
+            cout << "1. Crear trabajador\n";
+            cout << "2. Listar trabajadores\n";
+            cout << "3. Desactivar trabajador\n";
+            cout << "0. Cerrar sesion\n";
+            cout << "Opcion: ";
+
+            if (!(cin >> opcion)) {
+                cin.clear();
+                cin.ignore(10000, '\n');
+                cout << "Error: escriba un numero de opcion.\n";
+                opcion = -1;
+                pausar();
+                continue;
+            }
+            cin.ignore(10000, '\n');
+
+            if (opcion == 1) crearTrabajador();
+            else if (opcion == 2) {
+                listarTrabajadores();
+                pausar();
+            } else if (opcion == 3) desactivarTrabajador();
+            else if (opcion != 0) {
+                cout << "Opcion invalida.\n";
+                pausar();
+            }
+        }
+    }
+
+    // --- MENU TRABAJADOR ---
+
+    void crearCliente() {
+        string usuario, clave, nombre, documento;
+        cout << "\n=== CREAR CLIENTE ===\n";
+        cout << "Usuario del cliente (sin espacios): ";
+        cin >> usuario;
+        cin.ignore(10000, '\n');
+
+        if (existeUsuario(usuario)) {
+            cout << "Error: ese usuario ya existe.\n";
+            pausar();
+            return;
+        }
+
+        cout << "Clave (sin espacios): ";
+        cin >> clave;
+        cin.ignore(10000, '\n');
+
+        cout << "Nombre completo: ";
+        getline(cin, nombre);
+
+        cout << "Documento: ";
+        cin >> documento;
+        cin.ignore(10000, '\n');
+
+        clientes.push_back(Cliente(usuario, clave, nombre, documento));
+        cout << "\n[EXITO] Cliente creado correctamente:\n";
+        clientes.back().imprimir();
+        cout << "Total clientes registrados: " << clientes.size() << "\n";
+        pausar();
+    }
+
+    void abrirCuenta() {
+        cout << "\n=== ABRIR CUENTA ===\n";
+        if (clientes.empty()) {
+            cout << "Primero cree un cliente.\n";
+            pausar();
+            return;
+        }
+
+        int totalClientes = clientes.size();
+        for (int i = 0; i < totalClientes; i++) {
+            cout << (i + 1) << ". ";
+            clientes[i].imprimir();
+        }
+
+        cout << "\nEscriba el numero (1-" << totalClientes << ") o el usuario del cliente: ";
+        string entrada;
+        getline(cin, entrada);
+
+        int posicionCliente = -1;
+        int numeroLista = textoAEntero(normalizarCodigo(entrada));
+        if (numeroLista >= 1 && numeroLista <= totalClientes) {
+            posicionCliente = numeroLista - 1;
+        } else {
+            posicionCliente = buscarCliente(entrada);
+        }
+
+        if (posicionCliente == -1) {
+            cout << "Error: cliente no encontrado.\n";
+            pausar();
+            return;
+        }
+
+        string usuarioCliente = clientes[posicionCliente].getUsuario();
+
+        int tipo;
+        cout << "\nTipo de cuenta para " << usuarioCliente << ":\n";
+        cout << "1. Cuenta de Ahorros (AH-)\n";
+        cout << "2. Cuenta Corriente (CC-)\n";
+        cout << "3. Cuenta de Credito (CR-)\n";
+        cout << "Elija tipo (1-3): ";
+
+        if (!(cin >> tipo)) {
+            cin.clear();
+            cin.ignore(10000, '\n');
+            cout << "Error: escriba 1, 2 o 3.\n";
+            pausar();
+            return;
+        }
+        cin.ignore(10000, '\n');
+
+        if (tipo == 1) {
+            double saldo, tasa;
+            cout << "Saldo inicial ($): ";
+            if (!(cin >> saldo)) {
+                cin.clear();
+                cin.ignore(10000, '\n');
+                cout << "Error: saldo invalido.\n";
+                pausar();
+                return;
+            }
+            cin.ignore(10000, '\n');
+            if (saldo < 0) saldo = 0;
+
+            cout << "Tasa de interes (% ej. 2 para 2%): ";
+            if (!(cin >> tasa)) {
+                cin.clear();
+                cin.ignore(10000, '\n');
+                cout << "Error: tasa invalida.\n";
+                pausar();
+                return;
+            }
+            cin.ignore(10000, '\n');
+            if (tasa < 0) tasa = 0;
+
+            string numeroCuenta = generarNumero("AH-");
+            ahorros.push_back(CuentaAhorros(numeroCuenta, usuarioCliente, saldo, tasa / 100.0));
+            cout << "\n[EXITO] Cuenta de Ahorros creada:\n";
+            ahorros.back().imprimir();
+        } else if (tipo == 2) {
+            double saldo, sobregiro;
+            cout << "Saldo inicial ($): ";
+            if (!(cin >> saldo)) {
+                cin.clear();
+                cin.ignore(10000, '\n');
+                cout << "Error: saldo invalido.\n";
+                pausar();
+                return;
+            }
+            cin.ignore(10000, '\n');
+            if (saldo < 0) saldo = 0;
+
+            cout << "Cupo de sobregiro ($): ";
+            if (!(cin >> sobregiro)) {
+                cin.clear();
+                cin.ignore(10000, '\n');
+                cout << "Error: sobregiro invalido.\n";
+                pausar();
+                return;
+            }
+            cin.ignore(10000, '\n');
+            if (sobregiro < 0) sobregiro = 0;
+
+            string numeroCuenta = generarNumero("CC-");
+            corrientes.push_back(CuentaCorriente(numeroCuenta, usuarioCliente, saldo, sobregiro));
+            cout << "\n[EXITO] Cuenta Corriente creada:\n";
+            corrientes.back().imprimir();
+        } else if (tipo == 3) {
+            double cupo, tasa;
+            cout << "Cupo de credito ($): ";
+            if (!(cin >> cupo)) {
+                cin.clear();
+                cin.ignore(10000, '\n');
+                cout << "Error: cupo invalido.\n";
+                pausar();
+                return;
+            }
+            cin.ignore(10000, '\n');
+            if (cupo <= 0) {
+                cout << "Error: el cupo debe ser mayor que 0.\n";
+                pausar();
+                return;
+            }
+
+            cout << "Tasa de interes (% ej. 3 para 3%): ";
+            if (!(cin >> tasa)) {
+                cin.clear();
+                cin.ignore(10000, '\n');
+                cout << "Error: tasa invalida.\n";
+                pausar();
+                return;
+            }
+            cin.ignore(10000, '\n');
+            if (tasa < 0) tasa = 0;
+
+            string numeroCuenta = generarNumero("CR-");
+            creditos.push_back(CuentaCredito(numeroCuenta, usuarioCliente, cupo, tasa / 100.0));
+            cout << "\n[EXITO] Cuenta de Credito creada:\n";
+            creditos.back().imprimir();
+        } else {
+            cout << "Error: tipo de cuenta invalido.\n";
+        }
+        pausar();
+    }
+
+    void listarClientesYCuentas() const {
+        cout << "\n=== CLIENTES Y SUS CUENTAS ===\n";
+        if (clientes.empty()) {
+            cout << "No hay clientes registrados.\n";
+            return;
+        }
+        int totalClientes = clientes.size();
+        for (int i = 0; i < totalClientes; i++) {
+            clientes[i].imprimir();
+            mostrarCuentasDeCliente(clientes[i].getUsuario());
+            cout << "------------------------------------------\n";
+        }
+    }
+
+    void menuTrabajador(const string& usuarioTrabajador) {
+        int opcion = -1;
+        while (opcion != 0) {
+            cout << "\n====================================\n";
+            cout << "    MENU TRABAJADOR (" << usuarioTrabajador << ")\n";
+            cout << "====================================\n";
+            cout << "1. Crear cliente\n";
+            cout << "2. Abrir cuenta (Ahorros / Corriente / Credito)\n";
+            cout << "3. Listar clientes y cuentas\n";
+            cout << "0. Cerrar sesion\n";
+            cout << "Opcion: ";
+
+            if (!(cin >> opcion)) {
+                cin.clear();
+                cin.ignore(10000, '\n');
+                cout << "Error: escriba un numero de opcion.\n";
+                opcion = -1;
+                pausar();
+                continue;
+            }
+            cin.ignore(10000, '\n');
+
+            if (opcion == 1) crearCliente();
+            else if (opcion == 2) abrirCuenta();
+            else if (opcion == 3) {
+                listarClientesYCuentas();
+                pausar();
+            } else if (opcion != 0) {
+                cout << "Opcion invalida.\n";
+                pausar();
+            }
+        }
+    }
+
+    // --- MENU CLIENTE ---
+
+    void opConsultas(const string& usuarioCliente) {
+        cout << "\n=== MIS CUENTAS Y MOVIMIENTOS ===\n";
+        int posicionAhorro, posicionCorriente, posicionCredito;
+        string codigoCuenta;
+
+        if (!elegirCuentaCliente(usuarioCliente, posicionAhorro, posicionCorriente, posicionCredito, codigoCuenta)) {
+            pausar();
+            return;
+        }
+
+        if (posicionAhorro != -1) ahorros[posicionAhorro].verMovimientos();
+        else if (posicionCorriente != -1) corrientes[posicionCorriente].verMovimientos();
+        else creditos[posicionCredito].verMovimientos();
+
+        pausar();
+    }
+
+    void opConsignarRetirar(const string& usuarioCliente) {
+        cout << "\n=== CONSIGNAR O RETIRAR ===\n";
+        int opcion;
+        cout << "1. Consignar (o abonar a deuda en credito)\n";
+        cout << "2. Retirar (o avance en credito)\n";
+        cout << "0. Volver\n";
+        cout << "Opcion: ";
+
+        if (!(cin >> opcion)) {
+            cin.clear();
+            cin.ignore(10000, '\n');
+            cout << "Error: escriba 1, 2 o 0.\n";
+            pausar();
+            return;
+        }
+        cin.ignore(10000, '\n');
+
+        if (opcion == 0) return;
+        if (opcion != 1 && opcion != 2) {
+            cout << "Opcion invalida.\n";
+            pausar();
+            return;
+        }
+
+        int posicionAhorro, posicionCorriente, posicionCredito;
+        string numeroCuenta;
+        if (!elegirCuentaCliente(usuarioCliente, posicionAhorro, posicionCorriente, posicionCredito, numeroCuenta)) {
+            pausar();
+            return;
+        }
+
+        bool esAhorro = (posicionAhorro != -1);
+        bool esCorriente = (posicionCorriente != -1);
+
+        double monto;
+        cout << "Monto ($): ";
+        if (!(cin >> monto)) {
+            cin.clear();
+            cin.ignore(10000, '\n');
+            cout << "Error: escriba un numero valido sin signos ni puntos.\n";
+            pausar();
+            return;
+        }
+        cin.ignore(10000, '\n');
+
+        if (opcion == 1) {
+            if (esAhorro) {
+                double saldoAnterior = ahorros[posicionAhorro].getSaldo();
+                if (ahorros[posicionAhorro].consignar(monto)) {
+                    cout << "\n=== COMPROBANTE DE CONSIGNACION ===\n";
+                    cout << "Cuenta:           " << numeroCuenta << " (Ahorros)\n";
+                    cout << "Monto consignado: $" << monto << "\n";
+                    cout << "Saldo anterior:   $" << saldoAnterior << "\n";
+                    cout << "Nuevo saldo:      $" << ahorros[posicionAhorro].getSaldo() << "\n";
+                    cout << "Estado: APLICADA (registrada en movimientos)\n";
+                }
+            } else if (esCorriente) {
+                double saldoAnterior = corrientes[posicionCorriente].getSaldo();
+                if (corrientes[posicionCorriente].consignar(monto)) {
+                    cout << "\n=== COMPROBANTE DE CONSIGNACION ===\n";
+                    cout << "Cuenta:           " << numeroCuenta << " (Corriente)\n";
+                    cout << "Monto consignado: $" << monto << "\n";
+                    cout << "Saldo anterior:   $" << saldoAnterior << "\n";
+                    cout << "Nuevo saldo:      $" << corrientes[posicionCorriente].getSaldo() << "\n";
+                    cout << "Disponible total: $" << corrientes[posicionCorriente].getDisponibleTotal() << "\n";
+                    cout << "Estado: APLICADA (registrada en movimientos)\n";
+                }
+            } else {
+                double deudaAnterior = creditos[posicionCredito].getDeuda();
+                if (creditos[posicionCredito].consignar(monto)) {
+                    cout << "\n=== COMPROBANTE DE ABONO A CREDITO ===\n";
+                    cout << "Cuenta:          " << numeroCuenta << " (Credito)\n";
+                    cout << "Monto abonado:   $" << monto << "\n";
+                    cout << "Deuda anterior:  $" << deudaAnterior << "\n";
+                    cout << "Nueva deuda:     $" << creditos[posicionCredito].getDeuda() << "\n";
+                    cout << "Cupo disponible: $" << creditos[posicionCredito].getSaldo() << "\n";
+                    cout << "Estado: APLICADA (registrada en movimientos)\n";
+                }
+            }
+        } else {
+            if (esAhorro) {
+                double saldoAnterior = ahorros[posicionAhorro].getSaldo();
+                if (ahorros[posicionAhorro].retirar(monto, "Retiro")) {
+                    cout << "\n=== COMPROBANTE DE RETIRO ===\n";
+                    cout << "Cuenta:         " << numeroCuenta << " (Ahorros)\n";
+                    cout << "Monto retirado: $" << monto << "\n";
+                    cout << "Saldo anterior: $" << saldoAnterior << "\n";
+                    cout << "Nuevo saldo:    $" << ahorros[posicionAhorro].getSaldo() << "\n";
+                    cout << "Estado: APLICADA (registrada en movimientos)\n";
+                }
+            } else if (esCorriente) {
+                double saldoAnterior = corrientes[posicionCorriente].getSaldo();
+                if (corrientes[posicionCorriente].retirar(monto, "Retiro")) {
+                    cout << "\n=== COMPROBANTE DE RETIRO ===\n";
+                    cout << "Cuenta:           " << numeroCuenta << " (Corriente)\n";
+                    cout << "Monto retirado:   $" << monto << "\n";
+                    cout << "Saldo anterior:   $" << saldoAnterior << "\n";
+                    cout << "Nuevo saldo:      $" << corrientes[posicionCorriente].getSaldo() << "\n";
+                    cout << "Disponible total: $" << corrientes[posicionCorriente].getDisponibleTotal() << "\n";
+                    cout << "Estado: APLICADA (registrada en movimientos)\n";
+                }
+            } else {
+                double disponibleAnterior = creditos[posicionCredito].getSaldo();
+                if (creditos[posicionCredito].retirar(monto, "Avance credito")) {
+                    cout << "\n=== COMPROBANTE DE AVANCE DE CREDITO ===\n";
+                    cout << "Cuenta:              " << numeroCuenta << " (Credito)\n";
+                    cout << "Monto del avance:    $" << monto << "\n";
+                    cout << "Disponible anterior: $" << disponibleAnterior << "\n";
+                    cout << "Nuevo disponible:    $" << creditos[posicionCredito].getSaldo() << "\n";
+                    cout << "Deuda actual:        $" << creditos[posicionCredito].getDeuda() << "\n";
+                    cout << "Estado: APLICADA (registrada en movimientos)\n";
+                }
+            }
+        }
+        pausar();
+    }
+
+    void opTransferencias(const string& usuarioCliente) {
+        cout << "\n=== TRANSFERENCIAS ===\n";
+        cout << "Paso 1: Elija su CUENTA ORIGEN:";
+
+        int origenAhorro, origenCorriente, origenCredito;
+        string cuentaOrigen;
+        if (!elegirCuentaCliente(usuarioCliente, origenAhorro, origenCorriente, origenCredito, cuentaOrigen)) {
+            pausar();
+            return;
+        }
+
+        bool esOrigenAhorro = (origenAhorro != -1);
+        bool esOrigenCorriente = (origenCorriente != -1);
+
+        bool origenBloqueada = false;
+        if (esOrigenAhorro) origenBloqueada = ahorros[origenAhorro].estaBloqueada();
+        else if (esOrigenCorriente) origenBloqueada = corrientes[origenCorriente].estaBloqueada();
+        else origenBloqueada = creditos[origenCredito].estaBloqueada();
+
+        if (origenBloqueada) {
+            cout << "RECHAZADA: tu cuenta origen (" << cuentaOrigen << ") esta bloqueada.\n";
+            pausar();
+            return;
+        }
+
+        // Mostrar todas las posibles cuentas destino en el banco
+        vector<int> destTipos;
+        vector<int> destPosiciones;
+        vector<string> destCodigos;
+
+        int totalAhorros = ahorros.size();
+        for (int i = 0; i < totalAhorros; i++) {
+            if (ahorros[i].getNumero() != cuentaOrigen) {
+                destTipos.push_back(1);
+                destPosiciones.push_back(i);
+                destCodigos.push_back(ahorros[i].getNumero());
+            }
+        }
+        int totalCorrientes = corrientes.size();
+        for (int i = 0; i < totalCorrientes; i++) {
+            if (corrientes[i].getNumero() != cuentaOrigen) {
+                destTipos.push_back(2);
+                destPosiciones.push_back(i);
+                destCodigos.push_back(corrientes[i].getNumero());
+            }
+        }
+        int totalCreditos = creditos.size();
+        for (int i = 0; i < totalCreditos; i++) {
+            if (creditos[i].getNumero() != cuentaOrigen) {
+                destTipos.push_back(3);
+                destPosiciones.push_back(i);
+                destCodigos.push_back(creditos[i].getNumero());
+            }
+        }
+
+        int totalDestinos = destTipos.size();
+        if (totalDestinos == 0) {
+            cout << "No existen otras cuentas destino en el banco.\n";
+            pausar();
+            return;
+        }
+
+        cout << "\nPaso 2: Cuentas destino disponibles en el banco:\n";
+        for (int i = 0; i < totalDestinos; i++) {
+            cout << (i + 1) << ". ";
+            if (destTipos[i] == 1) {
+                cout << "[AHORROS]   " << ahorros[destPosiciones[i]].getNumero()
+                     << " | Titular: " << ahorros[destPosiciones[i]].getUsuarioCliente()
+                     << " | Saldo: $" << ahorros[destPosiciones[i]].getSaldo() << "\n";
+            } else if (destTipos[i] == 2) {
+                cout << "[CORRIENTE] " << corrientes[destPosiciones[i]].getNumero()
+                     << " | Titular: " << corrientes[destPosiciones[i]].getUsuarioCliente()
+                     << " | Saldo: $" << corrientes[destPosiciones[i]].getSaldo() << "\n";
+            } else {
+                cout << "[CREDITO]   " << creditos[destPosiciones[i]].getNumero()
+                     << " | Titular: " << creditos[destPosiciones[i]].getUsuarioCliente()
+                     << " | Deuda: $" << creditos[destPosiciones[i]].getDeuda() << "\n";
+            }
+        }
+
+        cout << "\nEscriba el numero (1-" << totalDestinos << ") o el codigo de la cuenta destino (ej. AH-04): ";
+        string entradaDestino;
+        getline(cin, entradaDestino);
+        string destinoLimpio = normalizarCodigo(entradaDestino);
+
+        int destinoAhorro = -1;
+        int destinoCorriente = -1;
+        int destinoCredito = -1;
+        string cuentaDestino = "";
+
+        int numDestino = textoAEntero(destinoLimpio);
+        if (numDestino >= 1 && numDestino <= totalDestinos) {
+            int idx = numDestino - 1;
+            cuentaDestino = destCodigos[idx];
+            if (destTipos[idx] == 1) destinoAhorro = destPosiciones[idx];
+            else if (destTipos[idx] == 2) destinoCorriente = destPosiciones[idx];
+            else destinoCredito = destPosiciones[idx];
+        } else {
+            if (destinoLimpio == cuentaOrigen) {
+                cout << "RECHAZADA: no puedes transferir a la misma cuenta.\n";
+                pausar();
+                return;
+            }
+            destinoAhorro = buscarAhorros(destinoLimpio);
+            destinoCorriente = buscarCorriente(destinoLimpio);
+            destinoCredito = buscarCredito(destinoLimpio);
+            cuentaDestino = destinoLimpio;
+        }
+
+        if (destinoAhorro == -1 && destinoCorriente == -1 && destinoCredito == -1) {
+            cout << "RECHAZADA: la cuenta destino no existe.\n";
+            pausar();
+            return;
+        }
+
+        bool destinoBloqueada = false;
+        if (destinoAhorro != -1) destinoBloqueada = ahorros[destinoAhorro].estaBloqueada();
+        else if (destinoCorriente != -1) destinoBloqueada = corrientes[destinoCorriente].estaBloqueada();
+        else destinoBloqueada = creditos[destinoCredito].estaBloqueada();
+
+        if (destinoBloqueada) {
+            cout << "RECHAZADA: la cuenta destino (" << cuentaDestino << ") esta bloqueada.\n";
+            pausar();
+            return;
+        }
+
+        double monto;
+        cout << "Monto a transferir ($): ";
+        if (!(cin >> monto)) {
+            cin.clear();
+            cin.ignore(10000, '\n');
+            cout << "Error: escriba un monto valido sin signos ni puntos.\n";
+            pausar();
+            return;
+        }
+        cin.ignore(10000, '\n');
+
+        if (monto <= 0) {
+            cout << "RECHAZADA: el monto debe ser mayor que 0.\n";
+            pausar();
+            return;
+        }
+
+        if (destinoCredito != -1) {
+            double deudaDestino = creditos[destinoCredito].getDeuda();
+            if (deudaDestino <= 0 || monto > deudaDestino) {
+                cout << "RECHAZADA: la cuenta de credito destino (" << cuentaDestino
+                     << ") tiene deuda de $" << deudaDestino << " y no puedes transferir mas que eso.\n";
+                pausar();
+                return;
+            }
+        }
+
+        double saldoAnteriorOrigen = 0;
+        if (esOrigenAhorro) saldoAnteriorOrigen = ahorros[origenAhorro].getSaldo();
+        else if (esOrigenCorriente) saldoAnteriorOrigen = corrientes[origenCorriente].getSaldo();
+        else saldoAnteriorOrigen = creditos[origenCredito].getSaldo();
+
+        double valorAnteriorDestino = 0;
+        if (destinoAhorro != -1) valorAnteriorDestino = ahorros[destinoAhorro].getSaldo();
+        else if (destinoCorriente != -1) valorAnteriorDestino = corrientes[destinoCorriente].getSaldo();
+        else valorAnteriorDestino = creditos[destinoCredito].getDeuda();
+
+        bool aplicada = false;
+        if (esOrigenAhorro) aplicada = ahorros[origenAhorro].retirar(monto, "Transferencia a " + cuentaDestino);
+        else if (esOrigenCorriente) aplicada = corrientes[origenCorriente].retirar(monto, "Transferencia a " + cuentaDestino);
+        else aplicada = creditos[origenCredito].retirar(monto, "Transferencia a " + cuentaDestino);
+
+        if (aplicada) {
+            if (destinoAhorro != -1) ahorros[destinoAhorro].recibirTransferencia(monto, cuentaOrigen);
+            else if (destinoCorriente != -1) corrientes[destinoCorriente].recibirTransferencia(monto, cuentaOrigen);
+            else creditos[destinoCredito].recibirTransferencia(monto, cuentaOrigen);
+
+            double nuevoSaldoOrigen = 0;
+            if (esOrigenAhorro) nuevoSaldoOrigen = ahorros[origenAhorro].getSaldo();
+            else if (esOrigenCorriente) nuevoSaldoOrigen = corrientes[origenCorriente].getSaldo();
+            else nuevoSaldoOrigen = creditos[origenCredito].getSaldo();
+
+            cout << "\n=== COMPROBANTE DE TRANSFERENCIA ===\n";
+            cout << "Cuenta origen:           " << cuentaOrigen << "\n";
+            cout << "Cuenta destino:          " << cuentaDestino << "\n";
+            cout << "Monto transferido:       $" << monto << "\n";
+            cout << "------------------------------------\n";
+            cout << "Saldo anterior origen:   $" << saldoAnteriorOrigen << "\n";
+            cout << "Nuevo saldo origen:      $" << nuevoSaldoOrigen << "\n";
+            if (destinoCredito != -1) {
+                cout << "Deuda anterior destino:  $" << valorAnteriorDestino << "\n";
+                cout << "Nueva deuda destino:     $" << creditos[destinoCredito].getDeuda() << "\n";
+            } else if (destinoAhorro != -1) {
+                cout << "Saldo anterior destino:  $" << valorAnteriorDestino << "\n";
+                cout << "Nuevo saldo destino:     $" << ahorros[destinoAhorro].getSaldo() << "\n";
+            } else {
+                cout << "Saldo anterior destino:  $" << valorAnteriorDestino << "\n";
+                cout << "Nuevo saldo destino:     $" << corrientes[destinoCorriente].getSaldo() << "\n";
+            }
+            cout << "Estado: APLICADA (registrada en movimientos de ambas cuentas)\n";
+        }
+        pausar();
+    }
+
+    void opPagos(const string& usuarioCliente) {
+        cout << "\n=== PAGOS DE SERVICIOS ===\n";
+        int opcionServicio;
+        cout << "1. Energia\n";
+        cout << "2. Agua\n";
+        cout << "3. Internet\n";
+        cout << "0. Volver\n";
+        cout << "Numero del servicio a pagar (1-3): ";
+
+        if (!(cin >> opcionServicio)) {
+            cin.clear();
+            cin.ignore(10000, '\n');
+            cout << "Error: escriba 1, 2 o 3.\n";
+            pausar();
+            return;
+        }
+        cin.ignore(10000, '\n');
+
+        if (opcionServicio == 0) return;
+
+        string servicio;
+        if (opcionServicio == 1) servicio = "Energia";
+        else if (opcionServicio == 2) servicio = "Agua";
+        else if (opcionServicio == 3) servicio = "Internet";
+        else {
+            cout << "Servicio invalido.\n";
+            pausar();
+            return;
+        }
+
+        int posicionAhorro, posicionCorriente, posicionCredito;
+        string numeroCuenta;
+        if (!elegirCuentaCliente(usuarioCliente, posicionAhorro, posicionCorriente, posicionCredito, numeroCuenta)) {
+            pausar();
+            return;
+        }
+
+        bool esAhorro = (posicionAhorro != -1);
+        bool esCorriente = (posicionCorriente != -1);
+
+        double monto;
+        cout << "Valor a pagar de " << servicio << " ($): ";
+        if (!(cin >> monto)) {
+            cin.clear();
+            cin.ignore(10000, '\n');
+            cout << "Error: escriba un valor valido sin signos ni puntos.\n";
+            pausar();
+            return;
+        }
+        cin.ignore(10000, '\n');
+
+        double saldoAnterior = 0;
+        if (esAhorro) saldoAnterior = ahorros[posicionAhorro].getSaldo();
+        else if (esCorriente) saldoAnterior = corrientes[posicionCorriente].getSaldo();
+        else saldoAnterior = creditos[posicionCredito].getSaldo();
+
+        bool aplicada = false;
+        if (esAhorro) aplicada = ahorros[posicionAhorro].retirar(monto, "Pago " + servicio);
+        else if (esCorriente) aplicada = corrientes[posicionCorriente].retirar(monto, "Pago " + servicio);
+        else aplicada = creditos[posicionCredito].retirar(monto, "Pago " + servicio);
+
+        if (aplicada) {
+            cout << "\n=== COMPROBANTE DE PAGO DE SERVICIO ===\n";
+            cout << "Servicio pagado:  " << servicio << "\n";
+            cout << "Cuenta usada:     " << numeroCuenta << "\n";
+            cout << "Valor pagado:     $" << monto << "\n";
+            cout << "Saldo anterior:   $" << saldoAnterior << "\n";
+            if (esAhorro) {
+                cout << "Nuevo saldo:      $" << ahorros[posicionAhorro].getSaldo() << "\n";
+            } else if (esCorriente) {
+                cout << "Nuevo saldo:      $" << corrientes[posicionCorriente].getSaldo() << "\n";
+                cout << "Disponible total: $" << corrientes[posicionCorriente].getDisponibleTotal() << "\n";
+            } else {
+                cout << "Nuevo disponible: $" << creditos[posicionCredito].getSaldo() << "\n";
+                cout << "Deuda actual:     $" << creditos[posicionCredito].getDeuda() << "\n";
+            }
+            cout << "Estado: APLICADA (registrada en movimientos)\n";
+        }
+        pausar();
+    }
+
+    void opFuncionesPorTipo(const string& usuarioCliente) {
+        cout << "\n=== FUNCIONES POR TIPO DE CUENTA ===\n";
+        int opcion;
+        cout << "1. [Ahorros]   Abonar intereses\n";
+        cout << "2. [Corriente] Ver detalle de sobregiro\n";
+        cout << "3. [Credito]   Ver cupo, deuda e interes estimado\n";
+        cout << "4. [Credito]   Abonar a la deuda\n";
+        cout << "0. Volver\n";
+        cout << "Opcion: ";
+
+        if (!(cin >> opcion)) {
+            cin.clear();
+            cin.ignore(10000, '\n');
+            cout << "Error: escriba un numero del 0 al 4.\n";
+            pausar();
+            return;
+        }
+        cin.ignore(10000, '\n');
+
+        if (opcion == 0) return;
+
+        if (opcion == 1) {
+            vector<int> misAhorros;
+            int totalAhorros = ahorros.size();
+            for (int i = 0; i < totalAhorros; i++) {
+                if (ahorros[i].getUsuarioCliente() == usuarioCliente) {
+                    misAhorros.push_back(i);
+                }
+            }
+            if (misAhorros.empty()) {
+                cout << "No tienes cuentas de ahorros.\n";
+                pausar();
+                return;
+            }
+
+            cout << "\nTus cuentas de ahorros:\n";
+            int cantidad = misAhorros.size();
+            for (int i = 0; i < cantidad; i++) {
+                cout << (i + 1) << ". ";
+                ahorros[misAhorros[i]].imprimir();
+            }
+
+            cout << "Elija el numero (1-" << cantidad << ") o el codigo (ej. AH-01): ";
+            string entrada;
+            getline(cin, entrada);
+            string limpio = normalizarCodigo(entrada);
+
+            int posicionAhorro = -1;
+            int num = textoAEntero(limpio);
+            if (num >= 1 && num <= cantidad) {
+                posicionAhorro = misAhorros[num - 1];
+            } else {
+                int pos = buscarAhorros(limpio);
+                if (pos != -1 && ahorros[pos].getUsuarioCliente() == usuarioCliente) {
+                    posicionAhorro = pos;
+                }
+            }
+
+            if (posicionAhorro == -1) {
+                cout << "Error: cuenta de ahorros no valida.\n";
+                pausar();
+                return;
+            }
+
+            double saldoAnterior = ahorros[posicionAhorro].getSaldo();
+            double interes = ahorros[posicionAhorro].abonarInteres();
+            if (interes > 0) {
+                cout << "\n=== COMPROBANTE DE ABONO DE INTERESES ===\n";
+                cout << "Cuenta:          " << ahorros[posicionAhorro].getNumero() << "\n";
+                cout << "Tasa aplicada:   " << (ahorros[posicionAhorro].getTasaInteres() * 100) << "%\n";
+                cout << "Saldo anterior:  $" << saldoAnterior << "\n";
+                cout << "Interes abonado: $" << interes << "\n";
+                cout << "Nuevo saldo:     $" << ahorros[posicionAhorro].getSaldo() << "\n";
+                cout << "Estado: APLICADA (registrada en movimientos)\n";
+            } else {
+                cout << "No se genero interes (la cuenta esta bloqueada o el saldo es $0).\n";
+            }
+        } else if (opcion == 2) {
+            vector<int> misCorrientes;
+            int totalCorrientes = corrientes.size();
+            for (int i = 0; i < totalCorrientes; i++) {
+                if (corrientes[i].getUsuarioCliente() == usuarioCliente) {
+                    misCorrientes.push_back(i);
+                }
+            }
+            if (misCorrientes.empty()) {
+                cout << "No tienes cuentas corrientes.\n";
+                pausar();
+                return;
+            }
+
+            cout << "\nTus cuentas corrientes:\n";
+            int cantidad = misCorrientes.size();
+            for (int i = 0; i < cantidad; i++) {
+                cout << (i + 1) << ". ";
+                corrientes[misCorrientes[i]].imprimir();
+            }
+
+            cout << "Elija el numero (1-" << cantidad << ") o el codigo (ej. CC-02): ";
+            string entrada;
+            getline(cin, entrada);
+            string limpio = normalizarCodigo(entrada);
+
+            int posicionCorriente = -1;
+            int num = textoAEntero(limpio);
+            if (num >= 1 && num <= cantidad) {
+                posicionCorriente = misCorrientes[num - 1];
+            } else {
+                int pos = buscarCorriente(limpio);
+                if (pos != -1 && corrientes[pos].getUsuarioCliente() == usuarioCliente) {
+                    posicionCorriente = pos;
+                }
+            }
+
+            if (posicionCorriente == -1) {
+                cout << "Error: cuenta corriente no valida.\n";
+                pausar();
+                return;
+            }
+
+            cout << "\n=== DETALLE DE CUENTA CORRIENTE ===\n";
+            cout << "Cuenta:           " << corrientes[posicionCorriente].getNumero() << "\n";
+            cout << "Saldo actual:     $" << corrientes[posicionCorriente].getSaldo() << "\n";
+            cout << "Cupo sobregiro:   $" << corrientes[posicionCorriente].getCupoSobregiro() << "\n";
+            cout << "Sobregiro usado:  $" << corrientes[posicionCorriente].getSobregiroUsado() << "\n";
+            cout << "Disponible total: $" << corrientes[posicionCorriente].getDisponibleTotal() << "\n";
+        } else if (opcion == 3 || opcion == 4) {
+            vector<int> misCreditos;
+            int totalCreditos = creditos.size();
+            for (int i = 0; i < totalCreditos; i++) {
+                if (creditos[i].getUsuarioCliente() == usuarioCliente) {
+                    misCreditos.push_back(i);
+                }
+            }
+            if (misCreditos.empty()) {
+                cout << "No tienes cuentas de credito.\n";
+                pausar();
+                return;
+            }
+
+            cout << "\nTus cuentas de credito:\n";
+            int cantidad = misCreditos.size();
+            for (int i = 0; i < cantidad; i++) {
+                cout << (i + 1) << ". ";
+                creditos[misCreditos[i]].imprimir();
+            }
+
+            cout << "Elija el numero (1-" << cantidad << ") o el codigo (ej. CR-03): ";
+            string entrada;
+            getline(cin, entrada);
+            string limpio = normalizarCodigo(entrada);
+
+            int posicionCredito = -1;
+            int num = textoAEntero(limpio);
+            if (num >= 1 && num <= cantidad) {
+                posicionCredito = misCreditos[num - 1];
+            } else {
+                int pos = buscarCredito(limpio);
+                if (pos != -1 && creditos[pos].getUsuarioCliente() == usuarioCliente) {
+                    posicionCredito = pos;
+                }
+            }
+
+            if (posicionCredito == -1) {
+                cout << "Error: cuenta de credito no valida.\n";
+                pausar();
+                return;
+            }
+
+            if (opcion == 3) {
+                cout << "\n=== DETALLE DE CUENTA DE CREDITO ===\n";
+                cout << "Cuenta:           " << creditos[posicionCredito].getNumero() << "\n";
+                cout << "Cupo total:       $" << creditos[posicionCredito].getCupoTotal() << "\n";
+                cout << "Cupo disponible:  $" << creditos[posicionCredito].getSaldo() << "\n";
+                cout << "Deuda actual:     $" << creditos[posicionCredito].getDeuda() << "\n";
+                cout << "Interes estimado (" << (creditos[posicionCredito].getTasaInteres() * 100)
+                     << "%): $" << creditos[posicionCredito].getInteresEstimado() << "\n";
+            } else {
+                double deudaAnterior = creditos[posicionCredito].getDeuda();
+                cout << "Deuda actual: $" << deudaAnterior << "\n";
+                if (deudaAnterior <= 0) {
+                    cout << "No tienes deuda pendiente para abonar en esta cuenta.\n";
+                    pausar();
+                    return;
+                }
+
+                double abono;
+                cout << "Monto a abonar ($): ";
+                if (!(cin >> abono)) {
+                    cin.clear();
+                    cin.ignore(10000, '\n');
+                    cout << "Error: monto invalido.\n";
+                    pausar();
+                    return;
+                }
+                cin.ignore(10000, '\n');
+
+                if (creditos[posicionCredito].consignar(abono)) {
+                    cout << "\n=== COMPROBANTE DE ABONO A DEUDA ===\n";
+                    cout << "Cuenta:          " << creditos[posicionCredito].getNumero() << "\n";
+                    cout << "Monto abonado:   $" << abono << "\n";
+                    cout << "Deuda anterior:  $" << deudaAnterior << "\n";
+                    cout << "Nueva deuda:     $" << creditos[posicionCredito].getDeuda() << "\n";
+                    cout << "Cupo disponible: $" << creditos[posicionCredito].getSaldo() << "\n";
+                    cout << "Estado: APLICADA (registrada en movimientos)\n";
+                }
+            }
+        } else {
+            cout << "Opcion invalida.\n";
+        }
+        pausar();
+    }
+
+    void opTarjeta(const string& usuarioCliente) {
+        cout << "\n=== GESTION DE TARJETA ===\n";
+        int posicionAhorro, posicionCorriente, posicionCredito;
+        string numeroCuenta;
+        if (!elegirCuentaCliente(usuarioCliente, posicionAhorro, posicionCorriente, posicionCredito, numeroCuenta)) {
+            pausar();
+            return;
+        }
+
+        bool esAhorro = (posicionAhorro != -1);
+        bool esCorriente = (posicionCorriente != -1);
+
+        int opcion;
+        cout << "\nAcciones para la tarjeta de " << numeroCuenta << ":\n";
+        cout << "1. Ver estado de tarjeta\n";
+        cout << "2. Comprar con tarjeta\n";
+        cout << "3. Bloquear tarjeta\n";
+        cout << "4. Desbloquear tarjeta\n";
+        cout << "0. Volver\n";
+        cout << "Opcion: ";
+
+        if (!(cin >> opcion)) {
+            cin.clear();
+            cin.ignore(10000, '\n');
+            cout << "Error: escriba un numero del 0 al 4.\n";
+            pausar();
+            return;
+        }
+        cin.ignore(10000, '\n');
+
+        if (opcion == 0) return;
+
+        if (opcion == 1) {
+            cout << "\n=== ESTADO DE TARJETA ===\n";
+            if (esAhorro) ahorros[posicionAhorro].getTarjeta().imprimir();
+            else if (esCorriente) corrientes[posicionCorriente].getTarjeta().imprimir();
+            else creditos[posicionCredito].getTarjeta().imprimir();
+        } else if (opcion == 2) {
+            double monto;
+            cout << "Valor de la compra ($): ";
+            if (!(cin >> monto)) {
+                cin.clear();
+                cin.ignore(10000, '\n');
+                cout << "Error: escriba un valor valido.\n";
+                pausar();
+                return;
+            }
+            cin.ignore(10000, '\n');
+
+            if (esAhorro) {
+                double saldoAnterior = ahorros[posicionAhorro].getSaldo();
+                if (ahorros[posicionAhorro].comprarConTarjeta(monto)) {
+                    cout << "\n=== COMPROBANTE DE COMPRA CON TARJETA ===\n";
+                    cout << "Tarjeta:        " << ahorros[posicionAhorro].getTarjeta().getNumero() << "\n";
+                    cout << "Valor compra:   $" << monto << "\n";
+                    cout << "Saldo anterior: $" << saldoAnterior << "\n";
+                    cout << "Nuevo saldo:    $" << ahorros[posicionAhorro].getSaldo() << "\n";
+                    cout << "Restante hoy:   $" << ahorros[posicionAhorro].getTarjeta().getDisponibleHoy() << "\n";
+                    cout << "Estado: APLICADA (registrada en movimientos)\n";
+                }
+            } else if (esCorriente) {
+                double saldoAnterior = corrientes[posicionCorriente].getSaldo();
+                if (corrientes[posicionCorriente].comprarConTarjeta(monto)) {
+                    cout << "\n=== COMPROBANTE DE COMPRA CON TARJETA ===\n";
+                    cout << "Tarjeta:          " << corrientes[posicionCorriente].getTarjeta().getNumero() << "\n";
+                    cout << "Valor compra:     $" << monto << "\n";
+                    cout << "Saldo anterior:   $" << saldoAnterior << "\n";
+                    cout << "Nuevo saldo:      $" << corrientes[posicionCorriente].getSaldo() << "\n";
+                    cout << "Disponible total: $" << corrientes[posicionCorriente].getDisponibleTotal() << "\n";
+                    cout << "Restante hoy:     $" << corrientes[posicionCorriente].getTarjeta().getDisponibleHoy() << "\n";
+                    cout << "Estado: APLICADA (registrada en movimientos)\n";
+                }
+            } else {
+                double disponibleAnterior = creditos[posicionCredito].getSaldo();
+                if (creditos[posicionCredito].comprarConTarjeta(monto)) {
+                    cout << "\n=== COMPROBANTE DE COMPRA CON TARJETA ===\n";
+                    cout << "Tarjeta:             " << creditos[posicionCredito].getTarjeta().getNumero() << "\n";
+                    cout << "Valor compra:        $" << monto << "\n";
+                    cout << "Disponible anterior: $" << disponibleAnterior << "\n";
+                    cout << "Cupo disponible:     $" << creditos[posicionCredito].getSaldo() << "\n";
+                    cout << "Deuda actual:        $" << creditos[posicionCredito].getDeuda() << "\n";
+                    cout << "Restante hoy:        $" << creditos[posicionCredito].getTarjeta().getDisponibleHoy() << "\n";
+                    cout << "Estado: APLICADA (registrada en movimientos)\n";
+                }
+            }
+        } else if (opcion == 3) {
+            if (esAhorro) {
+                ahorros[posicionAhorro].getTarjeta().bloquear();
+                cout << "\n[EXITO] Tarjeta BLOQUEADA:\n";
+                ahorros[posicionAhorro].getTarjeta().imprimir();
+            } else if (esCorriente) {
+                corrientes[posicionCorriente].getTarjeta().bloquear();
+                cout << "\n[EXITO] Tarjeta BLOQUEADA:\n";
+                corrientes[posicionCorriente].getTarjeta().imprimir();
+            } else {
+                creditos[posicionCredito].getTarjeta().bloquear();
+                cout << "\n[EXITO] Tarjeta BLOQUEADA:\n";
+                creditos[posicionCredito].getTarjeta().imprimir();
+            }
+        } else if (opcion == 4) {
+            if (esAhorro) {
+                ahorros[posicionAhorro].getTarjeta().desbloquear();
+                cout << "\n[EXITO] Tarjeta DESBLOQUEADA:\n";
+                ahorros[posicionAhorro].getTarjeta().imprimir();
+            } else if (esCorriente) {
+                corrientes[posicionCorriente].getTarjeta().desbloquear();
+                cout << "\n[EXITO] Tarjeta DESBLOQUEADA:\n";
+                corrientes[posicionCorriente].getTarjeta().imprimir();
+            } else {
+                creditos[posicionCredito].getTarjeta().desbloquear();
+                cout << "\n[EXITO] Tarjeta DESBLOQUEADA:\n";
+                creditos[posicionCredito].getTarjeta().imprimir();
+            }
+        } else {
+            cout << "Opcion invalida.\n";
+        }
+        pausar();
+    }
+
+    void opSeguridad(const string& usuarioCliente) {
+        cout << "\n=== SEGURIDAD ===\n";
+        int opcion;
+        cout << "1. Cambiar mi clave\n";
+        cout << "2. Bloquear cuenta\n";
+        cout << "3. Desbloquear cuenta\n";
+        cout << "0. Volver\n";
+        cout << "Opcion: ";
+
+        if (!(cin >> opcion)) {
+            cin.clear();
+            cin.ignore(10000, '\n');
+            cout << "Error: escriba un numero del 0 al 3.\n";
+            pausar();
+            return;
+        }
+        cin.ignore(10000, '\n');
+
+        if (opcion == 0) return;
+
+        if (opcion == 1) {
+            int posicionCliente = buscarCliente(usuarioCliente);
+            string claveActual, nuevaClave;
+            cout << "Clave actual: ";
+            cin >> claveActual;
+            cin.ignore(10000, '\n');
+
+            if (!clientes[posicionCliente].autenticar(usuarioCliente, claveActual)) {
+                cout << "Error: clave actual incorrecta.\n";
+                pausar();
+                return;
+            }
+
+            cout << "Nueva clave (sin espacios): ";
+            cin >> nuevaClave;
+            cin.ignore(10000, '\n');
+
+            clientes[posicionCliente].cambiarClave(nuevaClave);
+            cout << "\n[EXITO] Tu clave ha sido actualizada correctamente.\n";
+        } else if (opcion == 2 || opcion == 3) {
+            int posicionAhorro, posicionCorriente, posicionCredito;
+            string numeroCuenta;
+            if (!elegirCuentaCliente(usuarioCliente, posicionAhorro, posicionCorriente, posicionCredito, numeroCuenta)) {
+                pausar();
+                return;
+            }
+
+            bool esAhorro = (posicionAhorro != -1);
+            bool esCorriente = (posicionCorriente != -1);
+
+            if (opcion == 2) {
+                if (esAhorro) {
+                    ahorros[posicionAhorro].bloquear();
+                    cout << "\n[EXITO] Cuenta bloqueada:\n";
+                    ahorros[posicionAhorro].imprimir();
+                } else if (esCorriente) {
+                    corrientes[posicionCorriente].bloquear();
+                    cout << "\n[EXITO] Cuenta bloqueada:\n";
+                    corrientes[posicionCorriente].imprimir();
+                } else {
+                    creditos[posicionCredito].bloquear();
+                    cout << "\n[EXITO] Cuenta bloqueada:\n";
+                    creditos[posicionCredito].imprimir();
+                }
+            } else {
+                if (esAhorro) {
+                    ahorros[posicionAhorro].desbloquear();
+                    cout << "\n[EXITO] Cuenta desbloqueada:\n";
+                    ahorros[posicionAhorro].imprimir();
+                } else if (esCorriente) {
+                    corrientes[posicionCorriente].desbloquear();
+                    cout << "\n[EXITO] Cuenta desbloqueada:\n";
+                    corrientes[posicionCorriente].imprimir();
+                } else {
+                    creditos[posicionCredito].desbloquear();
+                    cout << "\n[EXITO] Cuenta desbloqueada:\n";
+                    creditos[posicionCredito].imprimir();
+                }
+            }
+        } else {
+            cout << "Opcion invalida.\n";
+        }
+        pausar();
+    }
+
+    void menuCliente(const string& usuarioCliente) {
+        int opcion = -1;
+        while (opcion != 0) {
+            cout << "\n====================================\n";
+            cout << "       MENU CLIENTE (" << usuarioCliente << ")\n";
+            cout << "====================================\n";
+            cout << "Tus saldos actuales:\n";
+            mostrarCuentasDeCliente(usuarioCliente);
+            cout << "------------------------------------\n";
+            cout << "1. Ver historial de movimientos\n";
+            cout << "2. Consignar o retirar\n";
+            cout << "3. Transferencias\n";
+            cout << "4. Pagos de servicios\n";
+            cout << "5. Funciones por tipo de cuenta\n";
+            cout << "6. Tarjeta\n";
+            cout << "7. Seguridad\n";
+            cout << "0. Cerrar sesion\n";
+            cout << "Opcion: ";
+
+            if (!(cin >> opcion)) {
+                cin.clear();
+                cin.ignore(10000, '\n');
+                cout << "Error: escriba un numero de opcion.\n";
+                opcion = -1;
+                pausar();
+                continue;
+            }
+            cin.ignore(10000, '\n');
+
+            if (opcion == 1) opConsultas(usuarioCliente);
+            else if (opcion == 2) opConsignarRetirar(usuarioCliente);
+            else if (opcion == 3) opTransferencias(usuarioCliente);
+            else if (opcion == 4) opPagos(usuarioCliente);
+            else if (opcion == 5) opFuncionesPorTipo(usuarioCliente);
+            else if (opcion == 6) opTarjeta(usuarioCliente);
+            else if (opcion == 7) opSeguridad(usuarioCliente);
+            else if (opcion != 0) {
+                cout << "Opcion invalida.\n";
+                pausar();
+            }
+        }
+    }
+
+public:
+    Banco() : admin("admin", "admin123", "Administrador") {
+        contadorCuentas = 1;
+        cargarDatosIniciales();
+    }
+
+    ~Banco() {}
+
+    void iniciar() {
+        int opcion = -1;
+        while (opcion != 0) {
+            cout << "\n====================================\n";
+            cout << "          SISTEMA BANCARIO\n";
+            cout << "====================================\n";
+            cout << "1. Iniciar sesion\n";
+            cout << "0. Salir\n";
+            cout << "Opcion: ";
+
+            if (!(cin >> opcion)) {
+                cin.clear();
+                cin.ignore(10000, '\n');
+                cout << "Error: escriba 1 o 0.\n";
+                opcion = -1;
+                pausar();
+                continue;
+            }
+            cin.ignore(10000, '\n');
+
+            if (opcion == 1) {
+                string usuario, clave;
+                cout << "Usuario: ";
+                cin >> usuario;
+                cin.ignore(10000, '\n');
+                cout << "Clave: ";
+                cin >> clave;
+                cin.ignore(10000, '\n');
+
+                if (admin.autenticar(usuario, clave)) {
+                    menuAdmin();
+                } else {
+                    int posicionTrabajador = buscarTrabajador(usuario);
+                    int posicionCliente = buscarCliente(usuario);
+
+                    if (posicionTrabajador != -1 && trabajadores[posicionTrabajador].autenticar(usuario, clave)) {
+                        if (!trabajadores[posicionTrabajador].estaActivo()) {
+                            cout << "Acceso denegado: trabajador desactivado.\n";
+                            pausar();
+                        } else {
+                            menuTrabajador(usuario);
+                        }
+                    } else if (posicionCliente != -1 && clientes[posicionCliente].autenticar(usuario, clave)) {
+                        if (!clientes[posicionCliente].estaActivo()) {
+                            cout << "Acceso denegado: cliente desactivado.\n";
+                            pausar();
+                        } else {
+                            menuCliente(usuario);
+                        }
+                    } else {
+                        cout << "Error: usuario o clave incorrectos.\n";
+                        pausar();
+                    }
+                }
+            } else if (opcion != 0) {
+                cout << "Opcion invalida.\n";
+                pausar();
+            }
+        }
+        cout << "Fin del programa.\n";
+    }
+};
+
+int main() {
+    cout << fixed << setprecision(2);
+    Banco banco;
+    banco.iniciar();
+    return 0;
+}
